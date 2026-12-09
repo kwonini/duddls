@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>할일 칸반보드</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --col-bg: #ebecf0;
+    --card-bg: #ffffff;
+    --text: #172b4d;
+    --muted: #6b778c;
+    --accent: #0c66e4;
+    --danger: #c9372c;
+    --high: #e5484d;
+    --mid: #f5a524;
+    --low: #30a46c;
+    --shadow: 0 1px 2px rgba(9,30,66,.25);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 16px 24px; background: #fff; border-bottom: 1px solid #dfe1e6;
+    position: sticky; top: 0; z-index: 10;
+  }
+  header h1 { font-size: 20px; margin: 0 12px 0 0; }
+  header input[type=search] {
+    flex: 1; min-width: 180px; max-width: 320px;
+    padding: 8px 12px; border: 1px solid #dfe1e6; border-radius: 6px; font-size: 14px;
+  }
+  .stats { color: var(--muted); font-size: 13px; }
+  .spacer { flex: 1; }
+  button {
+    font: inherit; font-size: 14px; cursor: pointer;
+    border: 1px solid #dfe1e6; background: #fff; color: var(--text);
+    padding: 7px 12px; border-radius: 6px;
+  }
+  button:hover { background: #f1f2f4; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover { background: #0055cc; }
+  button.danger { color: var(--danger); }
+
+  .board {
+    display: flex; gap: 16px; padding: 20px 24px; align-items: flex-start;
+    overflow-x: auto; min-height: calc(100vh - 70px);
+  }
+  .column {
+    background: var(--col-bg); border-radius: 10px; width: 300px; flex: 0 0 300px;
+    display: flex; flex-direction: column; max-height: calc(100vh - 110px);
+  }
+  .col-head {
+    display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px;
+  }
+  .col-title {
+    font-weight: 700; font-size: 14px; flex: 1; outline: none;
+    padding: 2px 4px; border-radius: 4px;
+  }
+  .col-title:focus { background: #fff; box-shadow: 0 0 0 2px var(--accent); }
+  .count {
+    background: rgba(9,30,66,.08); color: var(--muted); font-size: 12px;
+    padding: 2px 8px; border-radius: 10px;
+  }
+  .icon-btn {
+    border: none; background: transparent; padding: 4px 6px; color: var(--muted);
+    border-radius: 4px; font-size: 14px;
+  }
+  .icon-btn:hover { background: rgba(9,30,66,.08); color: var(--text); }
+  .cards {
+    flex: 1; overflow-y: auto; padding: 4px 8px; min-height: 40px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .cards.drag-over { background: rgba(12,102,228,.08); border-radius: 6px; }
+  .card {
+    background: var(--card-bg); border-radius: 8px; padding: 10px 12px;
+    box-shadow: var(--shadow); cursor: grab; position: relative;
+    border-left: 4px solid transparent;
+  }
+  .card.p-high { border-left-color: var(--high); }
+  .card.p-mid  { border-left-color: var(--mid); }
+  .card.p-low  { border-left-color: var(--low); }
+  .card:hover { box-shadow: 0 2px 6px rgba(9,30,66,.25); }
+  .card.dragging { opacity: .4; }
+  .card-title { font-size: 14px; font-weight: 600; word-break: break-word; }
+  .card-desc {
+    font-size: 13px; color: var(--muted); margin-top: 4px;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .card-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; }
+  .tag {
+    padding: 2px 6px; border-radius: 4px; background: #f1f2f4; color: var(--muted);
+  }
+  .tag.due-soon { background: #fff4e5; color: #a35200; }
+  .tag.overdue  { background: #ffeceb; color: var(--danger); font-weight: 600; }
+  .tag.done-date { background: #e9f9ef; color: #1f7a4d; }
+  .card-actions {
+    position: absolute; top: 6px; right: 6px; display: none; gap: 2px;
+  }
+  .card:hover .card-actions { display: flex; }
+  .add-card { margin: 8px; text-align: left; border: none; background: transparent; color: var(--muted); }
+  .add-card:hover { background: rgba(9,30,66,.08); color: var(--text); }
+  .add-column {
+    flex: 0 0 260px; background: rgba(9,30,66,.06); border: 2px dashed #c1c7d0;
+    padding: 14px; border-radius: 10px; color: var(--muted);
+  }
+  .hidden { display: none !important; }
+
+  /* modal */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(9,30,66,.45);
+    display: flex; align-items: center; justify-content: center; z-index: 100;
+  }
+  .modal {
+    background: #fff; border-radius: 12px; padding: 20px 22px; width: min(480px, 92vw);
+    box-shadow: 0 10px 30px rgba(0,0,0,.2);
+  }
+  .modal h2 { margin: 0 0 14px; font-size: 18px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field textarea, .field select {
+    width: 100%; padding: 8px 10px; border: 1px solid #dfe1e6; border-radius: 6px;
+    font: inherit; font-size: 14px;
+  }
+  .field textarea { min-height: 90px; resize: vertical; }
+  .row { display: flex; gap: 12px; }
+  .row .field { flex: 1; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
+  .modal-actions .left { margin-right: auto; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📋 할일 칸반보드</h1>
+  <input type="search" id="search" placeholder="검색 (제목, 내용, 태그)">
+  <span class="stats" id="stats"></span>
+  <span class="spacer"></span>
+  <button id="exportBtn" title="JSON 파일로 백업">내보내기</button>
+  <button id="importBtn" title="JSON 백업 파일 불러오기">가져오기</button>
+  <input type="file" id="importFile" accept=".json,application/json" class="hidden">
+  <button id="resetBtn" class="danger">초기화</button>
+</header>
+
+<main class="board" id="board"></main>
+
+<div class="overlay hidden" id="overlay">
+  <form class="modal" id="cardForm">
+    <h2 id="modalTitle">할일 추가</h2>
+    <div class="field">
+      <label for="fTitle">제목 *</label>
+      <input id="fTitle" required maxlength="200" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="fDesc">설명</label>
+      <textarea id="fDesc"></textarea>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="fPriority">우선순위</label>
+        <select id="fPriority">
+          <option value="">없음</option>
+          <option value="high">높음</option>
+          <option value="mid">보통</option>
+          <option value="low">낮음</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fDue">마감일</label>
+        <input id="fDue" type="date">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="fTags">태그 (쉼표로 구분)</label>
+        <input id="fTags" placeholder="예: 업무, 개인" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="fColumn">상태</label>
+        <select id="fColumn"></select>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="danger left hidden" id="deleteBtn">삭제</button>
+      <button type="button" id="cancelBtn">취소</button>
+      <button type="submit" class="primary">저장</button>
+    </div>
+  </form>
+</div>
+
+<script>
+(() => {
+  const STORAGE_KEY = 'kanban-todo-v1';
+  const PRIORITY_LABEL = { high: '높음', mid: '보통', low: '낮음' };
+
+  const defaultState = () => ({
+    columns: [
+      { id: uid(), title: '할 일', done: false },
+      { id: uid(), title: '진행 중', done: false },
+      { id: uid(), title: '완료', done: true },
+    ],
+    cards: [],
+  });
+
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+  function load() {
+    try {
+      if (!window.localStorage) throw 0;
+      const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (s && Array.isArray(s.columns) && Array.isArray(s.cards)) return s;
+    } catch {}
+    return defaultState();
+  }
+  let warnedStorage = false;
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    catch (e) {
+      if (!warnedStorage) { warnedStorage = true; alert('브라우저 저장소를 사용할 수 없어 새로고침 시 내용이 사라집니다. "내보내기"로 백업하세요.'); }
+    }
+  }
+
+  let state = load();
+  let editingId = null;
+  let query = '';
+
+  const $ = (sel) => document.querySelector(sel);
+  const board = $('#board');
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  }
+
+  function todayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  }
+
+  function dueTag(card, col) {
+    if (!card.due) return '';
+    const today = todayStr();
+    const diff = Math.round((new Date(card.due) - new Date(today)) / 86400000);
+    let cls = '', label = card.due.slice(5).replace('-', '/');
+    if (!col.done) {
+      if (diff < 0) { cls = 'overdue'; label += ` (${-diff}일 지남)`; }
+      else if (diff === 0) { cls = 'due-soon'; label += ' (오늘)'; }
+      else if (diff <= 2) { cls = 'due-soon'; label += ` (D-${diff})`; }
+    }
+    return `<span class="tag ${cls}">📅 ${label}</span>`;
+  }
+
+  function matches(card) {
+    if (!query) return true;
+    const hay = [card.title, card.desc, ...(card.tags || [])].join(' ').toLowerCase();
+    return hay.includes(query);
+  }
+
+  function render() {
+    board.innerHTML = '';
+    for (const col of state.columns) {
+      const cards = state.cards.filter(c => c.columnId === col.id);
+      const visible = cards.filter(matches);
+      const el = document.createElement('section');
+      el.className = 'column';
+      el.dataset.id = col.id;
+      el.innerHTML = `
+        <div class="col-head">
+          <div class="col-title" contenteditable="true" spellcheck="false">${esc(col.title)}</div>
+          <span class="count">${cards.length}</span>
+          <button class="icon-btn" data-act="toggle-done" title="${col.done ? '완료 열 해제' : '완료 열로 지정 (마감 경고 숨김)'}">${col.done ? '✅' : '☐'}</button>
+          <button class="icon-btn" data-act="del-col" title="열 삭제">🗑</button>
+        </div>
+        <div class="cards"></div>
+        <button class="add-card" data-act="add-card">+ 카드 추가</button>`;
+      const list = el.querySelector('.cards');
+      for (const card of visible) list.appendChild(cardEl(card, col));
+
+      const title = el.querySelector('.col-title');
+      title.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); title.blur(); } });
+      title.addEventListener('blur', () => {
+        const t = title.textContent.trim();
+        if (t && t !== col.title) { col.title = t; save(); renderStats(); }
+        else title.textContent = col.title;
+      });
+
+      el.querySelector('[data-act=add-card]').onclick = () => openModal(null, col.id);
+      el.querySelector('[data-act=toggle-done]').onclick = () => { col.done = !col.done; save(); render(); };
+      el.querySelector('[data-act=del-col]').onclick = () => {
+        if (cards.length && !confirm(`"${col.title}" 열과 카드 ${cards.length}개를 삭제할까요?`)) return;
+        state.columns = state.columns.filter(c => c.id !== col.id);
+        state.cards = state.cards.filter(c => c.columnId !== col.id);
+        save(); render();
+      };
+      setupDrop(list, col);
+      board.appendChild(el);
+    }
+    const add = document.createElement('button');
+    add.className = 'add-column';
+    add.textContent = '+ 열 추가';
+    add.onclick = () => {
+      const t = prompt('새 열 이름');
+      if (t && t.trim()) { state.columns.push({ id: uid(), title: t.trim(), done: false }); save(); render(); }
+    };
+    board.appendChild(add);
+    renderStats();
+  }
+
+  function renderStats() {
+    const total = state.cards.length;
+    const doneIds = new Set(state.columns.filter(c => c.done).map(c => c.id));
+    const done = state.cards.filter(c => doneIds.has(c.columnId)).length;
+    const today = todayStr();
+    const overdue = state.cards.filter(c => !doneIds.has(c.columnId) && c.due && c.due < today).length;
+    $('#stats').textContent = `전체 ${total} · 완료 ${done}` + (overdue ? ` · 기한 지남 ${overdue}` : '');
+  }
+
+  function cardEl(card, col) {
+    const el = document.createElement('article');
+    el.className = 'card' + (card.priority ? ` p-${card.priority}` : '');
+    el.draggable = true;
+    el.dataset.id = card.id;
+    const tags = (card.tags || []).map(t => `<span class="tag">#${esc(t)}</span>`).join('');
+    const pr = card.priority ? `<span class="tag">${PRIORITY_LABEL[card.priority]}</span>` : '';
+    const doneAt = col.done && card.doneAt ? `<span class="tag done-date">✔ ${card.doneAt.slice(5).replace('-', '/')}</span>` : '';
+    el.innerHTML = `
+      <div class="card-actions">
+        <button class="icon-btn" data-act="del" title="삭제">✕</button>
+      </div>
+      <div class="card-title">${esc(card.title)}</div>
+      ${card.desc ? `<div class="card-desc">${esc(card.desc)}</div>` : ''}
+      ${(pr || tags || card.due || doneAt) ? `<div class="card-meta">${pr}${dueTag(card, col)}${doneAt}${tags}</div>` : ''}`;
+    el.addEventListener('click', e => {
+      if (e.target.closest('[data-act=del]')) {
+        e.stopPropagation();
+        if (confirm(`"${card.title}" 카드를 삭제할까요?`)) deleteCard(card.id);
+        return;
+      }
+      openModal(card.id);
+    });
+    el.addEventListener('dragstart', e => {
+      el.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', card.id);
+    });
+    el.addEventListener('dragend', () => el.classList.remove('dragging'));
+    return el;
+  }
+
+  function setupDrop(list, col) {
+    list.addEventListener('dragover', e => {
+      e.preventDefault();
+      list.classList.add('drag-over');
+      const dragging = document.querySelector('.card.dragging');
+      if (!dragging) return;
+      const after = afterElement(list, e.clientY);
+      if (after) list.insertBefore(dragging, after); else list.appendChild(dragging);
+    });
+    list.addEventListener('dragleave', e => {
+      if (!list.contains(e.relatedTarget)) list.classList.remove('drag-over');
+    });
+    list.addEventListener('drop', e => {
+      e.preventDefault();
+      list.classList.remove('drag-over');
+      const id = e.dataTransfer.getData('text/plain');
+      const card = state.cards.find(c => c.id === id);
+      if (!card) return;
+      const wasDone = state.columns.find(c => c.id === card.columnId)?.done;
+      card.columnId = col.id;
+      if (col.done && !wasDone) card.doneAt = todayStr();
+      if (!col.done) delete card.doneAt;
+      // 화면에 보이는 순서대로 이 열의 카드 순서 재정렬 (검색으로 숨겨진 카드는 뒤로)
+      const order = [...list.querySelectorAll('.card')].map(el => el.dataset.id);
+      const rest = state.cards.filter(c => !order.includes(c.id));
+      const ordered = order.map(oid => state.cards.find(c => c.id === oid)).filter(Boolean);
+      state.cards = [...rest.filter(c => c.columnId !== col.id), ...ordered, ...rest.filter(c => c.columnId === col.id)];
+      save(); render();
+    });
+  }
+
+  function afterElement(list, y) {
+    const els = [...list.querySelectorAll('.card:not(.dragging)')];
+    let closest = { offset: -Infinity, el: null };
+    for (const el of els) {
+      const box = el.getBoundingClientRect();
+      const offset = y - box.top - box.height / 2;
+      if (offset < 0 && offset > closest.offset) closest = { offset, el };
+    }
+    return closest.el;
+  }
+
+  function deleteCard(id) {
+    state.cards = state.cards.filter(c => c.id !== id);
+    save(); render();
+  }
+
+  // ---------- modal ----------
+  const overlay = $('#overlay');
+  const form = $('#cardForm');
+
+  function openModal(cardId, columnId) {
+    editingId = cardId;
+    const card = cardId ? state.cards.find(c => c.id === cardId) : null;
+    $('#modalTitle').textContent = card ? '할일 수정' : '할일 추가';
+    $('#fTitle').value = card?.title || '';
+    $('#fDesc').value = card?.desc || '';
+    $('#fPriority').value = card?.priority || '';
+    $('#fDue').value = card?.due || '';
+    $('#fTags').value = (card?.tags || []).join(', ');
+    $('#fColumn').innerHTML = state.columns.map(c => `<option value="${c.id}">${esc(c.title)}</option>`).join('');
+    $('#fColumn').value = card?.columnId || columnId || state.columns[0]?.id;
+    $('#deleteBtn').classList.toggle('hidden', !card);
+    overlay.classList.remove('hidden');
+    setTimeout(() => $('#fTitle').focus(), 0);
+  }
+  function closeModal() { overlay.classList.add('hidden'); editingId = null; }
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const title = $('#fTitle').value.trim();
+    if (!title) return;
+    const columnId = $('#fColumn').value;
+    const col = state.columns.find(c => c.id === columnId);
+    const data = {
+      title,
+      desc: $('#fDesc').value.trim(),
+      priority: $('#fPriority').value,
+      due: $('#fDue').value,
+      tags: $('#fTags').value.split(',').map(t => t.trim()).filter(Boolean),
+      columnId,
+    };
+    if (editingId) {
+      const card = state.cards.find(c => c.id === editingId);
+      const wasDone = state.columns.find(c => c.id === card.columnId)?.done;
+      Object.assign(card, data);
+      if (col?.done && !wasDone) card.doneAt = todayStr();
+      if (!col?.done) delete card.doneAt;
+    } else {
+      const card = { id: uid(), createdAt: todayStr(), ...data };
+      if (col?.done) card.doneAt = todayStr();
+      state.cards.push(card);
+    }
+    save(); closeModal(); render();
+  });
+  $('#cancelBtn').onclick = closeModal;
+  $('#deleteBtn').onclick = () => {
+    const card = state.cards.find(c => c.id === editingId);
+    if (card && confirm(`"${card.title}" 카드를 삭제할까요?`)) { deleteCard(card.id); closeModal(); }
+  };
+  overlay.addEventListener('mousedown', e => { if (e.target === overlay) closeModal(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !overlay.classList.contains('hidden')) closeModal();
+    if (e.key === 'n' && overlay.classList.contains('hidden') &&
+        !['INPUT','TEXTAREA'].includes(document.activeElement.tagName) &&
+        !document.activeElement.isContentEditable) {
+      e.preventDefault(); openModal(null, state.columns[0]?.id);
+    }
+  });
+
+  // ---------- header ----------
+  $('#search').addEventListener('input', e => { query = e.target.value.trim().toLowerCase(); render(); });
+
+  $('#exportBtn').onclick = () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `kanban-backup-${todayStr()}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  $('#importBtn').onclick = () => $('#importFile').click();
+  $('#importFile').onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const s = JSON.parse(await file.text());
+      if (!Array.isArray(s.columns) || !Array.isArray(s.cards)) throw new Error();
+      if (!confirm('현재 보드를 백업 파일 내용으로 바꿀까요?')) return;
+      state = s; save(); render();
+    } catch { alert('올바른 백업 파일이 아닙니다.'); }
+    finally { e.target.value = ''; }
+  };
+  $('#resetBtn').onclick = () => {
+    if (confirm('모든 열과 카드를 삭제하고 처음 상태로 되돌릴까요? (되돌릴 수 없음)')) {
+      state = defaultState(); save(); render();
+    }
+  };
+
+  render();
+})();
+</script>
+</body>
+</html>
